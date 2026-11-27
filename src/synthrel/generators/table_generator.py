@@ -121,11 +121,21 @@ class TableDataGenerator:
 
             # Case C: Categorical with weights
             elif col_cfg.type == "categorical":
-                data[col_name] = self.sampler.sample_choice(
-                    choices=col_cfg.values or ["default"],
-                    size=n_rows,
-                    weights=col_cfg.weights,
-                )
+                if table_name == "categories" and col_name == "name":
+                    # Guarantee unique category names for any scale
+                    base_cats = col_cfg.values or ["General"]
+                    names = []
+                    for i in range(n_rows):
+                        base = base_cats[i % len(base_cats)]
+                        sub = i // len(base_cats)
+                        names.append(f"{base} #{sub + 1}" if sub > 0 else base)
+                    data[col_name] = np.array(names, dtype=object)
+                else:
+                    data[col_name] = self.sampler.sample_choice(
+                        choices=col_cfg.values or ["default"],
+                        size=n_rows,
+                        weights=col_cfg.weights,
+                    )
 
             # Case D: Numeric / Lognormal price
             elif col_cfg.type == "numeric":
