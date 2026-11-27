@@ -180,5 +180,90 @@ def verify_temporal_cascade(
     console.print("\n", perf_table)
 
 
+@app.command()
+def generate(
+    config_file: Path = typer.Argument(
+        Path("configs/ecommerce_rules.yaml"),
+        help="Path to YAML schema configuration",
+    ),
+    output_dir: Path = typer.Option(
+        Path("output"),
+        "--output-dir",
+        "-o",
+        help="Directory to save generated CSV files",
+    ),
+    scale: float = typer.Option(
+        1.0,
+        "--scale",
+        "-s",
+        help="Scale factor multiplier for row counts (e.g. 0.1, 1.0, 10.0)",
+    ),
+):
+    """
+    Generates full synthetic relational dataset in CSV format with referential and temporal integrity.
+    """
+    from synthrel.generators.table_generator import TableDataGenerator
+    from synthrel.loaders.csv_exporter import CsvExporter
+
+    console.print(f"[bold blue]Loading configuration from:[/bold blue] {config_file}")
+    console.print(f"[bold cyan]Scale Factor:[/bold cyan] {scale}x | [bold cyan]Output Directory:[/bold cyan] {output_dir.resolve()}\n")
+
+    config = load_config(config_file)
+    graph = SchemaDependencyGraph(config)
+    generation_order = graph.get_generation_order()
+
+    generator = TableDataGenerator(config=config, scale=scale)
+    exporter = CsvExporter(output_dir=output_dir)
+
+    summary_table = Table(title=f"Dataset Generation Summary (Scale: {scale}x)")
+    summary_table.add_column("Step", justify="right", style="cyan")
+    summary_table.add_column("Table", style="magenta")
+    summary_table.add_column("Rows", justify="right", style="green")
+    summary_table.add_column("File Size", justify="right", style="yellow")
+    summary_table.add_column("Time", justify="right", style="blue")
+    summary_table.add_column("CSV Output File", style="white")
+
+    total_rows = 0
+    total_bytes = 0
+    total_time = 0.0
+
+    t_global_start = time.perf_counter()
+
+    for idx, table_name in enumerate(generation_order, start=1):
+        with console.status(f"[bold green]Generating table '{table_name}'...[/bold green]"):
+            table_data = generator.generate_table(table_name)
+            csv_path, rows, file_size, duration = exporter.export_table(table_name, table_data)
+
+            total_rows += rows
+            total_bytes += file_size
+            total_time += duration
+
+            size_str = f"{file_size / (1024 * 1024):.2f} MB" if file_size >= 1024 * 1024 else f"{file_size / 1024:.1f} KB"
+            time_str = f"{duration:.3f} s"
+
+            summary_table.add_row(
+                str(idx),
+                table_name,
+                f"{rows:,}",
+                size_str,
+                time_str,
+                csv_path.name,
+            )
+
+    t_global_end = time.perf_counter()
+    overall_duration = t_global_end - t_global_start
+
+    console.print(summary_table)
+
+    total_size_mb = total_bytes / (1024 * 1024)
+    overall_speed = total_rows / overall_duration if overall_duration > 0 else 0
+
+    console.print("\n[bold green]GENERATION COMPLETE![/bold green]")
+    console.print(f"  • [bold]Total Rows Generated:[/bold] {total_rows:,} rows across {len(generation_order)} tables")
+    console.print(f"  • [bold]Total Disk Size:[/bold] {total_size_mb:.2f} MB")
+    console.print(f"  • [bold]Overall Time:[/bold] {overall_duration:.3f} seconds ({overall_speed:,.0f} rows/sec)")
+    console.print(f"  • [bold]Destination:[/bold] [link=file:///{output_dir.resolve()}]{output_dir.resolve()}[/link]")
+
+
 if __name__ == "__main__":
     app()
