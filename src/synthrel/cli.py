@@ -265,5 +265,93 @@ def generate(
     console.print(f"  • [bold]Destination:[/bold] [link=file:///{output_dir.resolve()}]{output_dir.resolve()}[/link]")
 
 
+@app.command()
+def load_pg(
+    config_file: Path = typer.Argument(
+        Path("configs/ecommerce_rules.yaml"),
+        help="Path to YAML schema configuration",
+    ),
+    data_dir: Path = typer.Option(
+        Path("output"),
+        "--data-dir",
+        "-d",
+        help="Directory containing generated CSV files",
+    ),
+    sql_schema: Path = typer.Option(
+        Path("schemas/ecommerce_schema.sql"),
+        "--schema",
+        help="DDL SQL file to apply before loading",
+    ),
+    dbname: str = typer.Option("postgres", "--dbname", help="PostgreSQL database name"),
+    user: str = typer.Option("postgres", "--user", "-u", help="PostgreSQL username"),
+    password: str = typer.Option("", "--password", "-p", prompt=True, hide_input=True, help="PostgreSQL password"),
+    host: str = typer.Option("localhost", "--host", "-h", help="PostgreSQL host"),
+    port: int = typer.Option(5432, "--port", help="PostgreSQL port"),
+):
+    """
+    Applies DDL schema and loads generated CSV files into PostgreSQL using high-speed COPY protocol.
+    """
+    from synthrel.loaders.pg_loader import PostgreSQLLoader
+
+    console.print(f"[bold blue]Connecting to PostgreSQL:[/bold blue] {user}@{host}:{port}/{dbname}")
+
+    loader = PostgreSQLLoader(dbname=dbname, user=user, password=password, host=host, port=port)
+
+    # 1. Apply DDL
+    if sql_schema.exists():
+        console.print(f"[bold yellow]Applying DDL schema from:[/bold yellow] {sql_schema.name}...")
+        try:
+            loader.execute_sql_file(sql_schema)
+            console.print("[bold green]Schema successfully applied (tables recreated)![/bold green]\n")
+        except Exception as e:
+            console.print(f"[bold red]Failed to apply DDL schema:[/bold red] {e}")
+            raise typer.Exit(code=1)
+
+    # 2. Load tables in topological order
+    config = load_config(config_file)
+    graph = SchemaDependencyGraph(config)
+    generation_order = graph.get_generation_order()
+
+    load_table = Table(title=f"PostgreSQL COPY Streaming Summary ({dbname})")
+    load_table.add_column("Step", justify="right", style="cyan")
+    load_table.add_column("Table", style="magenta")
+    load_table.add_column("Rows in DB", justify="right", style="green")
+    load_table.add_column("Load Time", justify="right", style="blue")
+    load_table.add_column("Throughput", justify="right", style="yellow")
+
+    total_rows = 0
+    total_time = 0.0
+
+    for idx, table_name in enumerate(generation_order, start=1):
+        csv_file = data_dir / f"{table_name}.csv"
+        if not csv_file.exists():
+            console.print(f"[yellow]Warning: CSV for '{table_name}' not found at {csv_file}. Skipping...[/yellow]")
+            continue
+
+        with console.status(f"[bold green]Streaming '{csv_file.name}' into PostgreSQL via COPY...[/bold green]"):
+            try:
+                count, duration = loader.load_table_csv(table_name, csv_file)
+                total_rows += count
+                total_time += duration
+                speed = count / duration if duration > 0 else 0
+
+                load_table.add_row(
+                    str(idx),
+                    table_name,
+                    f"{count:,}",
+                    f"{duration:.3f} s",
+                    f"{speed:,.0f} rows/s",
+                )
+            except Exception as e:
+                console.print(f"[bold red]Error streaming into '{table_name}':[/bold red] {e}")
+                raise typer.Exit(code=1)
+
+    console.print(load_table)
+    overall_speed = total_rows / total_time if total_time > 0 else 0
+    console.print(f"\n[bold green]ALL DATA SUCCESSFULLY LOADED INTO POSTGRESQL![/bold green]")
+    console.print(f"  • [bold]Total Rows Loaded:[/bold] {total_rows:,}")
+    console.print(f"  • [bold]Total Streaming Time:[/bold] {total_time:.3f} sec ({overall_speed:,.0f} rows/sec)\n")
+
+
 if __name__ == "__main__":
     app()
