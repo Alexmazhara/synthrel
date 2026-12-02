@@ -72,16 +72,18 @@ CREATE TABLE payments (
 CREATE TABLE shipments (
     id BIGSERIAL PRIMARY KEY,
     order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    payment_id BIGINT NOT NULL REFERENCES payments(id) ON DELETE CASCADE,
     tracking_number VARCHAR(100) NOT NULL UNIQUE,
     status VARCHAR(50) NOT NULL, -- prepared, in_transit, delivered, returned
     shipped_at TIMESTAMP WITHOUT TIME ZONE,
     delivered_at TIMESTAMP WITHOUT TIME ZONE
 );
 
--- 8. Отзывы на товары (Зависит от orders, products, customers; created_at >= shipment.delivered_at)
+-- 8. Отзывы на товары (Зависит от orders, products, customers, shipments; created_at >= shipment.delivered_at)
 CREATE TABLE reviews (
     id BIGSERIAL PRIMARY KEY,
     order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    shipment_id BIGINT NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
     product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     customer_id BIGINT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
     rating SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
@@ -97,4 +99,6 @@ CREATE INDEX idx_order_items_product_id ON order_items(product_id);
 CREATE INDEX idx_payments_order_id ON payments(order_id);
 CREATE INDEX idx_payments_date ON payments(payment_date);
 CREATE INDEX idx_shipments_order_id ON shipments(order_id);
+CREATE INDEX idx_shipments_payment_id ON shipments(payment_id);
 CREATE INDEX idx_reviews_product_id ON reviews(product_id);
+CREATE INDEX idx_reviews_shipment_id ON reviews(shipment_id);

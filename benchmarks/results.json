@@ -1,0 +1,44 @@
+[
+  {
+    "preset": "10k",
+    "scale": 0.032,
+    "repeats": 3,
+    "total_rows": 10033,
+    "disk_mb": 0.38,
+    "gen_time_sec": 0.0481,
+    "csv_time_sec": 0.2352,
+    "pg_time_sec": 0.0,
+    "e2e_time_sec": 0.2833,
+    "gen_rows_per_sec": 219745.0,
+    "e2e_rows_per_sec": 35497.0,
+    "peak_ram_mb": 4.0
+  },
+  {
+    "preset": "100k",
+    "scale": 0.32,
+    "repeats": 3,
+    "total_rows": 100336,
+    "disk_mb": 4.01,
+    "gen_time_sec": 0.3201,
+    "csv_time_sec": 2.3148,
+    "pg_time_sec": 0.0,
+    "e2e_time_sec": 2.6349,
+    "gen_rows_per_sec": 313972.0,
+    "e2e_rows_per_sec": 38148.0,
+    "peak_ram_mb": 19.3
+  },
+  {
+    "preset": "1m",
+    "scale": 3.2,
+    "repeats": 3,
+    "total_rows": 1003360,
+    "disk_mb": 42.2,
+    "gen_time_sec": 2.7842,
+    "csv_time_sec": 21.6562,
+    "pg_time_sec": 0.0,
+    "e2e_time_sec": 24.4403,
+    "gen_rows_per_sec": 360817.0,
+    "e2e_rows_per_sec": 41224.0,
+    "peak_ram_mb": 77.47
+  }
+]

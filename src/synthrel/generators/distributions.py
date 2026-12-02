@@ -61,4 +61,49 @@ class DistributionSampler:
         Models delivery times or processing intervals.
         """
         raw = self.rng.normal(loc=mean_seconds, scale=std_seconds, size=size)
-        return np.clip(raw, min_seconds, max_seconds).astype(int)
+        return np.clip(raw, min_seconds, max_seconds).astype(np.int64)
+
+    def sample_cardinality_range(
+        self,
+        n_parents: int,
+        target_rows: int,
+        min_per_parent: int = 1,
+        max_per_parent: int = 5,
+    ) -> np.ndarray:
+        """
+        Generates parent indices for a 1:N relationship where each parent gets
+        between `min_per_parent` and `max_per_parent` children, totaling `target_rows`.
+        """
+        if n_parents <= 0:
+            raise ValueError("n_parents must be > 0 for cardinality_range")
+        if target_rows < n_parents * min_per_parent:
+            raise ValueError(
+                f"Cannot satisfy min_per_parent={min_per_parent} for {n_parents} parents "
+                f"with only target_rows={target_rows} (need at least {n_parents * min_per_parent})."
+            )
+        if target_rows > n_parents * max_per_parent:
+            raise ValueError(
+                f"Cannot satisfy max_per_parent={max_per_parent} for {n_parents} parents "
+                f"with target_rows={target_rows} (max possible is {n_parents * max_per_parent})."
+            )
+
+        counts = self.rng.integers(min_per_parent, max_per_parent + 1, size=n_parents, dtype=np.int64)
+        diff = int(target_rows - counts.sum())
+
+        while diff > 0:
+            eligible = np.flatnonzero(counts < max_per_parent)
+            step = min(diff, len(eligible))
+            chosen = self.rng.choice(eligible, size=step, replace=False)
+            counts[chosen] += 1
+            diff -= step
+
+        while diff < 0:
+            eligible = np.flatnonzero(counts > min_per_parent)
+            step = min(-diff, len(eligible))
+            chosen = self.rng.choice(eligible, size=step, replace=False)
+            counts[chosen] -= 1
+            diff += step
+
+        indices = np.repeat(np.arange(n_parents, dtype=np.int64), counts)
+        self.rng.shuffle(indices)
+        return indices

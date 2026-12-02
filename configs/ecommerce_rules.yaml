@@ -66,7 +66,10 @@ tables:
       created_at:
         type: "datetime"
         range: ["2023-01-01T00:00:00", "2024-06-01T00:00:00"]
-        distribution: "poisson_timeline" # Пуассоновский поток регистраций пользователей
+        distribution: "poisson_timeline" # Неоднородный Пуассоновский поток регистраций
+        peak_hour: 20
+        trough_hour: 4
+        amplitude: 0.75
 
   orders:
     target_rows: 50000
@@ -86,6 +89,7 @@ tables:
         weights: [0.05, 0.10, 0.15, 0.65, 0.05]
       total_amount:
         type: "calculated_aggregate" # сумма позиций заказа
+        aggregate_from: "order_items"
       created_at:
         type: "datetime"
         # Межтабличная временная зависимость: Заказ не может быть оформлен раньше регистрации пользователя!
@@ -158,12 +162,17 @@ tables:
             scale_seconds: 1800   # обычно оплачивают в течение 30 минут
 
   shipments:
-    target_rows: 40000 # Только для оплаченных заказов
+    target_rows: 40000 # Только для успешных платежей
     primary_key: "id"
     foreign_keys:
+      payment_id:
+        references: "payments.id"
+        distribution: "unique_parent"
+        filter_parent:
+          status: "success"
       order_id:
         references: "orders.id"
-        distribution: "unique_parent"
+        align_with: "payment_id"
     columns:
       id:
         type: "autoincrement"
@@ -203,12 +212,21 @@ tables:
     target_rows: 15000
     primary_key: "id"
     foreign_keys:
+      shipment_id:
+        references: "shipments.id"
+        distribution: "uniform"
+        filter_parent:
+          status: "delivered"
       order_id:
         references: "orders.id"
+        align_with: "shipment_id"
       product_id:
-        references: "order_items.product_id"
+        references: "products.id"
+        distribution: "zipf"
+        alpha: 1.2
       customer_id:
-        references: "orders.customer_id"
+        references: "customers.id"
+        align_with: "order_id"
     columns:
       id:
         type: "autoincrement"
